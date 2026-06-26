@@ -1,0 +1,102 @@
+Tableau 1: Répartition de la population du Sénégal par âge selon le sexe en 2025
+Age	Sexe	Ensemble	Age	Sexe	Ensemble
+	Masculin	Féminin			Masculin	Féminin	
+0	296189	276265	572454	41	92871	93831	186702
+1	280026	264390	544416	42	88914	88061	176975
+2	238860	220826	459686	43	85053	82658	167711
+3	237587	220170	457757	44	81453	77987	159440
+4	236804	219729	456533	45	78199	74324	152523
+5	236276	219404	455680	46	75203	71456	146659
+6	235892	219157	455049	47	72395	68883	141278
+7	245197	224075	469272	48	69563	66327	135890
+8	246869	224852	471721	49	66524	63918	130442
+9	248671	225734	474405	50	63163	61583	124746
+10	250670	226790	477460	51	59615	59324	118939
+11	252703	227921	480624	52	56070	57241	113311
+12	254346	228829	483175	53	52783	55305	108088
+13	254949	229060	484009	54	49882	53367	103249
+14	253778	228098	481876	55	47497	51379	98876
+15	250361	225612	475973	56	45527	49372	94899
+16	245018	221856	466874	57	43684	47392	91076
+17	239232	217681	456913	58	41896	45511	87407
+18	232879	213198	446077	59	40359	43751	84110
+19	224388	207724	432112	60	39082	42145	81227
+20	213398	201160	414558	61	37984	40649	78633
+21	200747	193848	394595	62	37032	39207	76239
+22	187082	185989	373071	63	36056	37736	73792
+23	174098	178287	352385	64	34860	36175	71035
+24	163345	171447	334792	65	33327	34475	67802
+25	155869	165926	321795	66	31545	32680	64225
+26	150909	161398	312307	67	29699	30866	60565
+27	146660	157106	303766	68	27909	29077	56986
+28	142130	152630	294760	69	26132	27299	53431
+29	137969	148215	286184	70	24399	25545	49944
+30	133955	143776	277731	71	22695	23806	46501
+31	130075	139320	269395	72	21110	22210	43320
+32	126592	134935	261527	73	19520	20634	40154
+33	123387	130635	254022	74	17727	18845	36572
+34	120002	126349	246351	75	15664	16764	32428
+35	116267	122056	238323	76	13486	14562	28048
+36	112275	117736	230011	77	12190	13402	25592
+37	108338	113579	221917	78	10460	11702	22162
+38	104551	109390	213941	79	8794	10041	18835
+39	100709	104743	205452	80+	54186	66736	120922
+40	96800	99476	196276	Total	9670361	9405598	19075959
+Source : ANSD, Projections démographiques, 2025
+
+
+
+
+
+
+On va s'appuyer sur le tableau ci-dessus (première capture) pour que je t'explique le concept de la norme SDMX.
+D'abord, il y a des dimensions FREQ, POP_INDIC, REF_AREA, TIME_PERIOD, OBS_VALUE qui seront toujours présentes : il faut les mettre dans les dimensions et dans les colonnes ROLE et ID (donner la posibilité de modifier, configurer à l'utilisateur).
+Ensuite, tout ce qui doit être considéré comme dimension c'est les éléments en fonction desquels la donnée change; dans notre exemple on a : SEXE, AGE, ce qui donne :
+ROLE		ID
+CUBE		SN_POP
+CUBE_CATEGORY	BSSEC
+FREQ		FREQ
+DIM		POP_INDIC
+DIM		REF_AREA
+DIM		MILIEU
+DIM		SEXE
+DIM		AGE
+DIM		GROUP_AGE
+DIM		SECT_SOC
+FOOTNOTE	UNIT
+FOOTNOTE	SOURCE
+TIME		TIME_PERIOD
+VALUE		OBS_VALUE
+DATASET		POP_Data
+DATAFLOW	DF_POP_DATA
+
+Pour POP_INDIC, on l'a ajouté car on a une structure qui peut à l'avenir prendre en compte d'autres indicateurs sur la population, de ce fait pour ne pas avoir à recréer une DSD, on ajoute cette dimension POP_INDIC pour spécifier l'indicateur.
+Pour MILIEU, GROUP_AGE, SECT_SOC, on les met ici en tant que dimensions car on a des données qui pourraient plus tard être désagrégées par tranches d'âges, milieu et secteur social.
+Pop_data est ajouté en tant que DATASET dont la feuille correspondante contient les données à proprement parler bien formatées et calibrées sur le modèle de la DSD.
+Pour les FOOTNOTE UNIT et SOURCE, ce sont des attributs pour apporter des informations complémentaires sur les données.
+En appliquant ces règles, on se retrouve avec une dsd validé et peuplée avec les données ainsi (deuxième capture) avec le fichier @Exemple DSD v1 . Explore aussi ce fichier en entier pour avoir une meilleure compréhension.
+
+
+
+
+
+
+
+
+Maintenant que tu as une meilleure compréhension du SDMX, on peut essayer d'optimiser encore l'application.
+Il faut faire en sorte que l'application puisse détecter tous les composants une fois qu'on charge le fichier contenant les données (possibilité de charger plusieurs fichiers aussi car une DSD doit couvrir le maximum de données possibles avec des points communs). L'application doit ensuite fournir un output sur les données récupérées et la compréhension qu'elle en a en donnant la possibilité, comme elle le fait actuellement, de modifier, spécifier les types de composants (FOOTNOTE, DIMENSION, FLAG, ATTRIBUT, etc...) ou de les modifier. Ensuite il faudra donner la possibilité 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
