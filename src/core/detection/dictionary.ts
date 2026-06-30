@@ -8,14 +8,21 @@ export const MEASURE_NAME_TOKENS = [
 ] as const;
 
 export const ATTR_NAME_TOKENS = [
-  'OBS_STATUS', 'STATUS', 'STATUT', 'UNIT', 'UNITE', 'UNIT_MULT',
-  'CONF', 'FLAG', 'OBS_CONF', 'DECIMALS',
+  'UNIT', 'UNITE', 'UNIT_MULT', 'DECIMALS',
+] as const;
+
+// Observation-level quality flags — distinct from descriptive footnotes (ATTR_NAME_TOKENS)
+export const FLAG_NAME_TOKENS = [
+  'OBS_STATUS', 'STATUS', 'STATUT', 'FLAG', 'OBS_CONF', 'CONF',
 ] as const;
 
 // Cross-domain SDMX concepts → strong prior for Dimension even when data is ambiguous
 export const DIM_NAME_TOKENS = [
   'FREQ', 'REF_AREA', 'AREA', 'INDICATOR', 'INDICATEUR', 'SEX', 'SEXE',
   'AGE', 'CURRENCY', 'COUNTERPART', 'SECTOR',
+  // ANSD / domain vocabulary observed in real DSDs
+  'INDIC', 'GROUP_AGE', 'GROUPE_AGE', 'SECT_SOC', 'SECTEUR', 'MILIEU',
+  'REGION', 'DEPARTEMENT', 'COMMUNE', 'ZONE',
 ] as const;
 
 export function nameMatches(name: string, tokens: readonly string[]): boolean {
@@ -66,4 +73,15 @@ export const CONCEPT_META: Readonly<Record<string, ConceptMeta>> = {
   DECIMALS: { nameFr: 'Décimales', nameEn: 'Decimals' },
   CONF: { nameFr: 'Confidentialité', nameEn: 'Confidentiality' },
   FLAG: { nameFr: 'Indicateur qualité', nameEn: 'Quality Flag' },
+  POP_INDIC: { nameFr: 'Indicateur de population', nameEn: 'Population Indicator' },
+  INDIC: { nameFr: 'Indicateur', nameEn: 'Indicator' },
+  GROUP_AGE: { nameFr: "Groupe d'âges", nameEn: 'Age Group' },
+  GROUPE_AGE: { nameFr: "Groupe d'âges", nameEn: 'Age Group' },
+  SECT_SOC: { nameFr: 'Secteur social', nameEn: 'Social Sector' },
+  SECTEUR: { nameFr: 'Secteur', nameEn: 'Sector' },
+  MILIEU: { nameFr: 'Milieu de résidence', nameEn: 'Area of Residence' },
+  REGION: { nameFr: 'Région', nameEn: 'Region' },
+  DEPARTEMENT: { nameFr: 'Département', nameEn: 'Department' },
+  COMMUNE: { nameFr: 'Commune', nameEn: 'Commune' },
+  ZONE: { nameFr: 'Zone', nameEn: 'Zone' },
 };

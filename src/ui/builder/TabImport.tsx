@@ -3,11 +3,13 @@ import { parseBuffer } from '../../core/ingest/parse';
 import { analyze } from '../../core/detection/index';
 import { detectWide, wideToTidy } from '../../core/detection/wideDetect';
 import { useDsdBuilder } from '../../state/dsdBuilderStore';
+import { useSettings } from '../../state/settingsStore';
+import { BUILTIN_CODELISTS } from '../../core/api/builtinCodelists';
 import type { RawRow } from '../../state/dsdBuilderStore';
 
 interface Props { onApplied: () => void; }
 
-type UserRole = 'DIM' | 'FOOTNOTE' | 'IGNORE';
+type UserRole = 'DIM' | 'FOOTNOTE' | 'FLAG' | 'IGNORE';
 
 interface ColDecision {
   original: string;    // original column name
@@ -15,6 +17,7 @@ interface ColDecision {
   role: UserRole;
   detectedRole: string; // human-readable detected role
   conflict: boolean;
+  matchedCodelistId?: string; // set when values matched an existing codelist
 }
 
 interface AnalysisState {
@@ -31,11 +34,13 @@ const sanitize = (v: string) =>
 const ROLE_LABELS: Record<UserRole, string> = {
   DIM: 'Dimension',
   FOOTNOTE: 'Attribut / FOOTNOTE',
+  FLAG: 'Flag qualité (OBS_STATUS…)',
   IGNORE: 'Ignorer',
 };
 
 export function TabImport({ onApplied }: Props) {
   const store = useDsdBuilder();
+  const settings = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +87,8 @@ export function TabImport({ onApplied }: Props) {
         ? wideToTidy(allRows, wideInfo.timeCols, wideInfo.dataCols)
         : allRows;
 
-      const result = analyze(tidyRows.length > 0 ? tidyRows : allRows);
+      const knownCodelists = [...BUILTIN_CODELISTS, ...settings.userCodelists];
+      const result = analyze(tidyRows.length > 0 ? tidyRows : allRows, { knownCodelists });
 
       // Map detection results to decisions — exclude TIME and VALUE (fixed)
       const decisions: ColDecision[] = result.results
@@ -93,6 +99,7 @@ export function TabImport({ onApplied }: Props) {
           let role: UserRole =
             r.top.role === 'Dimension' ? 'DIM'
             : r.top.role === 'Attribute' ? 'FOOTNOTE'
+            : r.top.role === 'Flag' ? 'FLAG'
             : 'IGNORE';
           // FREQ column: always DIM (special fixed component)
           if (sdmxId === 'FREQ') role = 'DIM';
@@ -102,6 +109,7 @@ export function TabImport({ onApplied }: Props) {
             role,
             detectedRole: r.top.role,
             conflict: r.conflict,
+            matchedCodelistId: r.top.matchedCodelistId,
           };
         });
 
@@ -129,7 +137,7 @@ export function TabImport({ onApplied }: Props) {
     if (!analysis) return;
     const active = analysis.decisions.filter((d) => d.role !== 'IGNORE');
     const detectedDims  = active.filter((d) => d.role === 'DIM'      && d.sdmxId !== 'FREQ').map((d) => d.original);
-    const detectedAttrs = active.filter((d) => d.role === 'FOOTNOTE').map((d) => d.original);
+    const detectedAttrs = active.filter((d) => d.role === 'FOOTNOTE' || d.role === 'FLAG').map((d) => d.original);
 
     store.applyDetection({
       detectedDims,
@@ -287,7 +295,14 @@ export function TabImport({ onApplied }: Props) {
                         </select>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-xs text-gray-400">{d.detectedRole}</td>
+                    <td className="px-4 py-2 text-xs text-gray-400">
+                      {d.detectedRole}
+                      {d.matchedCodelistId && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-700">
+                          ✓ {d.matchedCodelistId}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
 

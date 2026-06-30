@@ -147,7 +147,7 @@ export function buildDsd(input: BuildInput): BuildOutput {
   const dimCols = allCols.filter((c) => role(c) === 'Dimension');
   const timeCol = allCols.find((c) => role(c) === 'TimeDimension') ?? null;
   const measureCol = allCols.find((c) => role(c) === 'PrimaryMeasure') ?? null;
-  const attrCols = allCols.filter((c) => role(c) === 'Attribute');
+  const attrCols = allCols.filter((c) => role(c) === 'Attribute' || role(c) === 'Flag');
 
   const conceptUrn = (col: string) => {
     const cfg = resolveConfig(col, configs);

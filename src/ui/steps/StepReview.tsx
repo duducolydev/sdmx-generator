@@ -7,6 +7,7 @@ const ROLE_OPTIONS: { value: SdmxRole; label: string }[] = [
   { value: 'Dimension', label: 'Dimension' },
   { value: 'PrimaryMeasure', label: 'Mesure principale' },
   { value: 'Attribute', label: 'Attribut' },
+  { value: 'Flag', label: 'Flag qualité' },
   { value: 'Label (codelist)', label: 'Libellé de codelist' },
 ];
 
@@ -15,6 +16,7 @@ const ROLE_BADGE: Record<SdmxRole, string> = {
   Dimension: 'bg-indigo-100 text-indigo-800',
   PrimaryMeasure: 'bg-green-100 text-green-800',
   Attribute: 'bg-amber-100 text-amber-800',
+  Flag: 'bg-rose-100 text-rose-700',
   'Label (codelist)': 'bg-gray-100 text-gray-500',
 };
 

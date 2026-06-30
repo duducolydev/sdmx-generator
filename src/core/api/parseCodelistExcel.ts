@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import * as XLSX from 'xlsx-js-style';
 import type { BuiltinCode, BuiltinCodelist } from './builtinCodelists';
 
 /** Parse one sheet from an ArrayBuffer as a codelist.

@@ -3,6 +3,7 @@ import { profileColumn } from './profile';
 import { findCandidateKey, detectCodeLabelPairs } from './structural';
 import { scoreColumn, standardCodelistHint } from './classify';
 import { nameMatches, TIME_NAME_TOKENS } from './dictionary';
+import type { BuiltinCodelist } from '../api/builtinCodelists';
 
 export type { RawRow } from './profile';
 export type { ColumnProfile, ColumnType, TimeFormat } from './profile';
@@ -33,7 +34,11 @@ export interface AnalysisResult {
   codelists: CodelistCandidate[];
 }
 
-export function analyze(rows: RawRow[]): AnalysisResult {
+export interface AnalyzeOptions {
+  knownCodelists?: BuiltinCodelist[];
+}
+
+export function analyze(rows: RawRow[], opts?: AnalyzeOptions): AnalysisResult {
   const cols = Object.keys(rows[0]);
   const profiles = cols.map((c) => profileColumn(rows, c));
 
@@ -58,7 +63,7 @@ export function analyze(rows: RawRow[]): AnalysisResult {
   );
   const dims = (key ?? []).filter((c) => !timeCols.has(c));
 
-  const ctx = { key, dims, timeCols, labelCols, pairs };
+  const ctx = { key, dims, timeCols, labelCols, pairs, knownCodelists: opts?.knownCodelists };
 
   // Step 4: score every column
   const results = profiles.map((p) => scoreColumn(rows, p, ctx));
@@ -69,7 +74,7 @@ export function analyze(rows: RawRow[]): AnalysisResult {
     timeDimension: results.find((r) => r.top.role === 'TimeDimension')?.column ?? null,
     primaryMeasure: results.find((r) => r.top.role === 'PrimaryMeasure')?.column ?? null,
     attributes: results
-      .filter((r) => r.top.role === 'Attribute')
+      .filter((r) => r.top.role === 'Attribute' || r.top.role === 'Flag')
       .map((r) => ({
         id: r.column,
         level: /attachement (\S+)/.exec(r.top.reason)?.[1] ?? '?',

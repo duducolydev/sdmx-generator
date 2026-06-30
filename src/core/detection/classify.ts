@@ -5,21 +5,26 @@ import {
   nameMatches,
   DIM_NAME_TOKENS,
   ATTR_NAME_TOKENS,
+  FLAG_NAME_TOKENS,
   MEASURE_NAME_TOKENS,
   TIME_NAME_TOKENS,
 } from './dictionary';
+import type { BuiltinCodelist } from '../api/builtinCodelists';
+import { matchKnownCodelist } from './codelistMatch';
 
 export type SdmxRole =
   | 'TimeDimension'
   | 'Dimension'
   | 'PrimaryMeasure'
   | 'Attribute'
+  | 'Flag'
   | 'Label (codelist)';
 
 export interface Suggestion {
   role: SdmxRole;
   score: number;
   reason: string;
+  matchedCodelistId?: string;
 }
 
 export interface ColumnResult {
@@ -35,6 +40,7 @@ export interface ScoringContext {
   timeCols: Set<string>;
   labelCols: Set<string>;
   pairs: CodeLabelPair[];
+  knownCodelists?: BuiltinCodelist[];
 }
 
 export function scoreColumn(
@@ -97,14 +103,31 @@ export function scoreColumn(
     return finalize(prof, sugg);
   }
 
-  // Categorical — dimension vs attribute, via key membership + functional dependencies
-  const nameDim = nameMatches(prof.name, DIM_NAME_TOKENS);
+  // Categorical — dimension vs attribute/flag, via key membership + functional dependencies
+  const nameDim  = nameMatches(prof.name, DIM_NAME_TOKENS);
   const nameAttr = nameMatches(prof.name, ATTR_NAME_TOKENS);
+  const nameFlag = nameMatches(prof.name, FLAG_NAME_TOKENS);
   const dep = minimalDependency(rows, dims, prof.name);
   const isGlobalConstant = prof.distinctCount <= 1;
 
+  // Codelist-match signal: cross-check column values against known codelists
+  const clMatch = matchKnownCodelist(
+    rows.map((r) => String(r[prof.name] ?? '').trim()),
+    ctx.knownCodelists ?? [],
+  );
+
   // Dimension score
-  if (inKey) {
+  if (clMatch) {
+    const pct = Math.round(clMatch.matchRatio * 100);
+    const s = Math.min(1, 0.7 + clMatch.matchRatio * 0.25);
+    const suggestion: Suggestion = {
+      role: 'Dimension',
+      score: s,
+      reason: `Valeurs reconnues dans la codelist existante « ${clMatch.nameFr} » (${pct}% de correspondance) → réutilisation recommandée`,
+      matchedCodelistId: clMatch.codelistId,
+    };
+    sugg.push(suggestion);
+  } else if (inKey) {
     const s =
       0.6 +
       (prof.cardinalityRatio < 0.5 ? 0.15 : 0) +
@@ -116,7 +139,6 @@ export function scoreColumn(
       `Fait partie de la clé minimale${prof.codedRatio > 0.7 ? ', valeurs codées' : ''}${nameDim ? ', concept SDMX usuel' : ''}`,
     );
   } else if (nameDim && isGlobalConstant) {
-    // Trap case: known SDMX dimension name but constant in this sample
     push(
       'Dimension',
       0.6,
@@ -126,7 +148,7 @@ export function scoreColumn(
     push('Dimension', 0.5, 'Concept SDMX usuel, mais absente de la clé minimale — à vérifier');
   }
 
-  // Attribute score — with attachment level derived from functional dependency
+  // Attribute / Flag score — with attachment level derived from functional dependency
   if (!inKey) {
     let level = 'observation';
     let levelReason = 'varie par observation';
@@ -141,17 +163,30 @@ export function scoreColumn(
       levelReason = `constante par { ${dep.join(', ')} }`;
     }
 
-    const s =
-      0.35 +
-      (nameAttr ? 0.3 : 0) +
-      (dep !== null && dep.length === 0 ? 0.2 : 0) +
-      (dep !== null && dep.length > 0 && level !== 'observation' ? 0.15 : 0);
+    const isFlag = nameFlag || (level === 'observation' && prof.codedRatio > 0.7 && prof.distinctCount <= 8);
 
-    push(
-      'Attribute',
-      s,
-      `Hors clé${nameAttr ? ", nom d'attribut standard" : ''} → attachement ${level} (${levelReason})`,
-    );
+    if (isFlag) {
+      const s =
+        0.45 +
+        (nameFlag ? 0.3 : 0) +
+        (prof.codedRatio > 0.7 ? 0.1 : 0);
+      push(
+        'Flag',
+        s,
+        `Flag de qualité${nameFlag ? `, nom standard (${prof.name})` : ''} → attachement observation, faible cardinalité (${prof.distinctCount} valeurs)`,
+      );
+    } else {
+      const s =
+        0.35 +
+        (nameAttr ? 0.3 : 0) +
+        (dep !== null && dep.length === 0 ? 0.2 : 0) +
+        (dep !== null && dep.length > 0 && level !== 'observation' ? 0.15 : 0);
+      push(
+        'Attribute',
+        s,
+        `Hors clé${nameAttr ? ", nom d'attribut standard" : ''} → attachement ${level} (${levelReason})`,
+      );
+    }
   }
 
   if (sugg.length === 0)

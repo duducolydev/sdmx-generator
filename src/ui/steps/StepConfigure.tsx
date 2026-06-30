@@ -8,6 +8,7 @@ const ROLE_LABEL: Record<SdmxRole, string> = {
   Dimension: 'Dimension',
   PrimaryMeasure: 'Mesure principale',
   Attribute: 'Attribut',
+  Flag: 'Flag qualité',
   'Label (codelist)': 'Libellé de codelist',
 };
 
@@ -16,10 +17,11 @@ const ROLE_HEADER_COLOR: Record<SdmxRole, string> = {
   Dimension: 'bg-indigo-50 border-indigo-200 text-indigo-800',
   PrimaryMeasure: 'bg-green-50 border-green-200 text-green-800',
   Attribute: 'bg-amber-50 border-amber-200 text-amber-800',
+  Flag: 'bg-rose-50 border-rose-200 text-rose-700',
   'Label (codelist)': 'bg-gray-50 border-gray-200 text-gray-500',
 };
 
-const ACTIVE_ROLES: SdmxRole[] = ['TimeDimension', 'Dimension', 'PrimaryMeasure', 'Attribute'];
+const ACTIVE_ROLES: SdmxRole[] = ['TimeDimension', 'Dimension', 'PrimaryMeasure', 'Attribute', 'Flag'];
 
 export function StepConfigure() {
   const store = useWizardStore();

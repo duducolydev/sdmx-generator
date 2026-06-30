@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import * as XLSX from 'xlsx';
+import * as XLSX from 'xlsx-js-style';
 import { unlinkSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { parseFile } from '../src/core/ingest/parse';

@@ -8,7 +8,8 @@
  * Codelist sheets: named by component ID (not CL_ prefix), cols: ID | PARENTCODE | ORDER | NAME_FR | NAME_EN
  * Data sheet: TIDY format — all dimension/attr columns + OBS_VALUE + TIME_PERIOD as rows
  */
-import * as XLSX from 'xlsx';
+import * as XLSX from 'xlsx-js-style';
+import { unzipSync, zipSync } from 'fflate';
 import type {
   DataStructureDefinition,
   Codelist,
@@ -32,28 +33,35 @@ export interface ExcelExportInput {
   dataflowNameEn?: string;        // EN label in DF sheet
 }
 
-// ─── Color palette ────────────────────────────────────────────────────────────
-// Exact fgColor rgb values verified from M&D Manager workbooks:
-//   DSD_ELEVAGE_FK_OK.xlsx, DSD_IREEF_LG_OK.xlsx  (read with cellStyles: true)
-//
+// ─── Tab colours (worksheet tab in Excel) — OOXML ARGB (8 hex digits) ────────
+const TAB_GREEN  = 'FF70AD47';   // STRUCTURE + attribute codelist sheets
+const TAB_BLUE   = 'FFB4C7E7';   // FREQ + dimension codelist sheets
+const TAB_DATA   = 'FFFBE5D6';   // data sheets (matches DATASET cell fill)
+const TAB_ORANGE = 'FFED7D31';   // dataflow sheet
+
+function tabColor(ws: XLSX.WorkSheet, rgb: string): void {
+  (ws as Record<string, unknown>)['!tabColor'] = { rgb };
+}
+
+// ─── Cell fill palette — OOXML ARGB (8 hex digits: AA RR GG BB) ──────────────
+// Values match M&D Manager template (verified from production workbooks).
 // Only col-A (ROLE cell) is filled per data row; col-B for CUBE/CUBE_CATEGORY
-// gets YELLOW_ID; every other data cell carries no fill.
-// The header row fills every column with HEADER_BG.
+// gets YELLOW_ID; the header row fills every column with HEADER_BG.
 
 const ROLE_A: Record<string, string> = {
-  CUBE:          'FFE699',  // light yellow-gold
-  CUBE_CATEGORY: 'FFE699',
-  FREQ:          'B4C7E7',  // light blue (shared: FREQ / DIM / TIME / VALUE)
-  DIM:           'B4C7E7',
-  FOOTNOTE:      'C5E0B4',  // light green
-  TIME:          'B4C7E7',
-  VALUE:         'B4C7E7',
-  DATASET:       'FBE5D6',  // light peach
-  DATAFLOW:      'F4B183',  // medium peach-orange
+  CUBE:          'FFFFE699',  // light yellow-gold
+  CUBE_CATEGORY: 'FFFFE699',
+  FREQ:          'FFB4C7E7',  // light blue (shared: FREQ / DIM / TIME / VALUE)
+  DIM:           'FFB4C7E7',
+  FOOTNOTE:      'FFC5E0B4',  // light green
+  TIME:          'FFB4C7E7',
+  VALUE:         'FFB4C7E7',
+  DATASET:       'FFFBE5D6',  // light peach
+  DATAFLOW:      'FFF4B183',  // medium peach-orange
 };
 
-const HEADER_BG = 'E2F0D9';  // light green — header row on all sheets
-const YELLOW_ID = 'FFFF00';  // CUBE / CUBE_CATEGORY ID cell (col B)
+const HEADER_BG = 'FFE2F0D9';  // light green — header row on all sheets
+const YELLOW_ID = 'FFFFFF00';  // CUBE / CUBE_CATEGORY ID cell (col B)
 
 function solid(rgb: string, bold = false): object {
   return { fill: { patternType: 'solid', fgColor: { rgb } }, font: { bold, sz: 10 } };
@@ -168,12 +176,18 @@ export function buildExcelWorkbook(input: ExcelExportInput): XLSX.WorkBook {
 
   // ── 2. STRUCTURE ───────────────────────────────────────────────────────────
   {
+    const dsdNameFr = dsd.names?.fr ?? dsd.id;
+    const dsdNameEn = dsd.names?.en ?? '';
+
     const structRows: unknown[][] = [
       ['ROLE', 'ID', 'FIXED_VALUE', 'DIMENSION', 'VERSION', 'NAME_FR', 'NAME_EN'],
-      ['CUBE', dsd.id, null, null, dsd.version, dsd.names?.fr ?? dsd.id, dsd.names?.en ?? ''],
     ];
 
-    if (cubeCategory) structRows.push(['CUBE_CATEGORY', cubeCategory, null, null, null, null, null]);
+    // CUBE_CATEGORY comes before CUBE (M&D Manager convention)
+    if (cubeCategory) {
+      structRows.push(['CUBE_CATEGORY', cubeCategory, null, null, null, dsdNameFr, dsdNameEn]);
+    }
+    structRows.push(['CUBE', dsd.id, null, null, dsd.version, dsdNameFr, dsdNameEn]);
     structRows.push(['FREQ', 'FREQ', null, null, null, 'Fréquence', 'Frequency']);
 
     for (const dim of dimsSorted) {
@@ -205,6 +219,7 @@ export function buildExcelWorkbook(input: ExcelExportInput): XLSX.WorkBook {
 
     const ws = makeSheet(structRows, [14, 22, 14, 32, 10, 42, 42]);
     styleStructure(ws, structRows);
+    tabColor(ws, TAB_GREEN);
     XLSX.utils.book_append_sheet(wb, ws, 'STRUCTURE');
   }
 
@@ -213,10 +228,21 @@ export function buildExcelWorkbook(input: ExcelExportInput): XLSX.WorkBook {
     const rows = [['ID', 'PARENTCODE', 'ORDER', 'NAME_FR', 'NAME_EN'], ...FREQ_CODES];
     const ws = makeSheet(rows, [6, 14, 8, 28, 28]);
     styleHeader(ws, 5);
+    tabColor(ws, TAB_BLUE);
     XLSX.utils.book_append_sheet(wb, ws, 'FREQ');
   }
 
   // ── 4. Codelist sheets ─────────────────────────────────────────────────────
+  // Build a set of attribute component IDs to assign the green tab
+  const attrCompIds = new Set(
+    dsd.attributeList
+      .filter((a) => a.localRepresentation.kind === 'codelist')
+      .map((a) => {
+        const rep = a.localRepresentation;
+        try { return clToCompId.get(parseUrn((rep as { kind: 'codelist'; urn: string }).urn).id) ?? a.id; } catch { return a.id; }
+      }),
+  );
+
   for (const cl of codelists) {
     const compId = clToCompId.get(cl.id) ?? cl.id.replace(/^CL_/, '');
     const rows: unknown[][] = [
@@ -231,6 +257,7 @@ export function buildExcelWorkbook(input: ExcelExportInput): XLSX.WorkBook {
     ];
     const ws = makeSheet(rows, [22, 14, 8, 40, 40]);
     styleHeader(ws, 5);
+    tabColor(ws, attrCompIds.has(compId) ? TAB_GREEN : TAB_BLUE);
     XLSX.utils.book_append_sheet(wb, ws, safe31(compId));
   }
 
@@ -301,6 +328,7 @@ export function buildExcelWorkbook(input: ExcelExportInput): XLSX.WorkBook {
     const colW = headers.map((_, i) => (i < mainCols.length ? 22 : 14));
     const ws = makeSheet(tidyRows.length > 0 ? [headers, ...dataRows] : [headers], colW);
     styleHeader(ws, headers.length);
+    tabColor(ws, TAB_DATA);
     XLSX.utils.book_append_sheet(wb, ws, datasetName);
   }
 
@@ -324,16 +352,94 @@ export function buildExcelWorkbook(input: ExcelExportInput): XLSX.WorkBook {
     const colW = [24, 20, ...dimIdCols.map(() => 18), 22, 40, 40, 16, 30, 30];
     const ws = makeSheet([dfHeaders, dfDataRow], colW);
     styleHeader(ws, dfHeaders.length);
+    tabColor(ws, TAB_ORANGE);
     XLSX.utils.book_append_sheet(wb, ws, dataflowName);
   }
 
   return wb;
 }
 
+/**
+ * xlsx-js-style does not write ws['!tabColor'] to the file.
+ * We post-process the ZIP to inject <sheetPr><tabColor rgb="..."/></sheetPr>
+ * into each worksheet XML file. We follow the OOXML relationship chain
+ * (xl/workbook.xml → xl/_rels/workbook.xml.rels → actual file path) instead
+ * of assuming sequential sheetN.xml numbering.
+ */
+function injectTabColors(xlsxBuf: ArrayBuffer, colorsByName: Map<string, string>): ArrayBuffer {
+  if (colorsByName.size === 0) return xlsxBuf;
+
+  const zip = unzipSync(new Uint8Array(xlsxBuf));
+  const dec = new TextDecoder();
+  const enc = new TextEncoder();
+
+  // 1. Parse workbook.xml — extract sheet name → rId mapping
+  const wbXml = dec.decode(zip['xl/workbook.xml'] ?? new Uint8Array());
+  const nameToRId = new Map<string, string>();
+  const sheetElemRe = /<sheet\s([^>]+?)\/?>/g;
+  let m: RegExpExecArray | null;
+  while ((m = sheetElemRe.exec(wbXml)) !== null) {
+    const attrs = m[1];
+    const nameM  = /name="([^"]+)"/.exec(attrs);
+    const rIdM   = /r:id="([^"]+)"/.exec(attrs);
+    if (nameM && rIdM) nameToRId.set(nameM[1], rIdM[1]);
+  }
+
+  // 2. Parse workbook.xml.rels — map rId → target file path
+  const relsXml = dec.decode(zip['xl/_rels/workbook.xml.rels'] ?? new Uint8Array());
+  const rIdToTarget = new Map<string, string>();
+  const relRe = /Id="([^"]+)"[^>]+Target="([^"]+)"/g;
+  while ((m = relRe.exec(relsXml)) !== null) {
+    rIdToTarget.set(m[1], m[2]);
+  }
+
+  // 3. Inject <tabColor> into each matching worksheet XML
+  for (const [sheetName, color] of colorsByName) {
+    const rId    = nameToRId.get(sheetName);
+    if (!rId) continue;
+    const target = rIdToTarget.get(rId);
+    if (!target) continue;
+
+    // Target is relative to xl/ (e.g. "worksheets/sheet2.xml")
+    const path = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
+    if (!zip[path]) continue;
+
+    let xml = dec.decode(zip[path]);
+    const tabXml = `<tabColor rgb="${color}"/>`;
+
+    if (/<sheetPr[^>]*\/>/.test(xml)) {
+      // self-closing <sheetPr .../> — expand and insert
+      xml = xml.replace(/<sheetPr([^>]*)\/>/, `<sheetPr$1>${tabXml}</sheetPr>`);
+    } else if (/<sheetPr/.test(xml)) {
+      // opening tag already exists — prepend tabColor inside
+      xml = xml.replace(/(<sheetPr[^>]*>)/, `$1${tabXml}`);
+    } else {
+      // no sheetPr at all — add after <worksheet ...>
+      xml = xml.replace(/(<worksheet[^>]*>)/, `$1<sheetPr>${tabXml}</sheetPr>`);
+    }
+
+    zip[path] = enc.encode(xml);
+  }
+
+  const out = zipSync(zip as Record<string, Uint8Array>);
+  return out.buffer as ArrayBuffer;
+}
+
 export function downloadExcel(input: ExcelExportInput, filename: string): void {
   const wb = buildExcelWorkbook(input);
+
+  // Collect tab colors stored by tabColor() on each ws object
+  const colorsByName = new Map<string, string>();
+  for (const name of wb.SheetNames) {
+    const tc = (wb.Sheets[name] as Record<string, unknown>)['!tabColor'];
+    const color = (tc as { rgb?: string })?.rgb ?? '';
+    if (color) colorsByName.set(name, color);
+  }
+
   // cellStyles: true enables cell fill/font/border styles in the xlsx output
-  const buf: ArrayBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
+  const raw: ArrayBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
+  const buf = injectTabColors(raw, colorsByName);
+
   const blob = new Blob([buf], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
